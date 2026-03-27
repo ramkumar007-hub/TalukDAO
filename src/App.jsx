@@ -12,6 +12,7 @@ const ContactPage = lazy(() => import("./pages/ContactPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const ProposalDetailPage = lazy(() => import("./pages/ProposalDetailPage"));
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 
 export default function App() {
   return (
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="/proposals/:proposalId" element={<ProposalDetailPage />} />
           <Route path="/create-proposal" element={<CreateProposalPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />

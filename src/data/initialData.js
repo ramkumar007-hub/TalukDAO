@@ -5,7 +5,7 @@ export const initialProposals = [
     status: "Active",
     votes: 325,
     createdAt: Date.now() - 1000 * 60 * 60 * 24 * 2, // 2 days ago
-    taluk: "Mysuru Taluk",
+    taluk: "Sriperumbudur Taluk",
     description:
       "Install modular rainwater harvesting systems in schools and public buildings to reduce seasonal water shortage.",
     comments: [
@@ -23,7 +23,7 @@ export const initialProposals = [
     status: "Trending",
     votes: 281,
     createdAt: Date.now() - 1000 * 60 * 60 * 24 * 5, // 5 days ago
-    taluk: "Anekal Taluk",
+    taluk: "Walajabad Taluk",
     description:
       "Replace legacy street lights with energy-efficient smart lights and publish maintenance logs on-chain.",
     comments: [
@@ -41,7 +41,7 @@ export const initialProposals = [
     status: "Completed",
     votes: 509,
     createdAt: Date.now() - 1000 * 60 * 60 * 24 * 15, // 15 days ago
-    taluk: "Mandya Taluk",
+    taluk: "Kundrathur Taluk",
     description:
       "Expand mobile health camps with diagnostics and follow-up support for rural communities.",
     comments: []

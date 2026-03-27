@@ -1,49 +1,66 @@
 import { createContext, useContext, useMemo, useState } from "react";
-import { connectWalletWithProvider, disconnectWalletSession } from "../services/walletService";
+import { loginWithEmail, registerWithEmail, logoutSession, loadSavedSession } from "../services/authService";
 
-const WalletContext = createContext(null);
+const AuthContext = createContext(null);
 
-function shortAddress(address) {
-  return `${address.slice(0, 6)}...${address.slice(-4)}`;
-}
-
+// ─── Provider ────────────────────────────────────────────────
 export function WalletProvider({ children }) {
-  const [wallet, setWallet] = useState(null);
+  const [user, setUser] = useState(() => loadSavedSession());
   const [isConnectingWallet, setIsConnectingWallet] = useState(false);
+  const [authError, setAuthError] = useState("");
 
-  const connectWallet = async (provider) => {
+  // `connectWallet` is now called with { email, password, isRegister?, name? }
+  const connectWallet = async (credentials) => {
     setIsConnectingWallet(true);
-    const walletSession = await connectWalletWithProvider(provider);
-    setWallet(walletSession);
-    setIsConnectingWallet(false);
+    setAuthError("");
+    try {
+      const session = credentials.isRegister
+        ? await registerWithEmail(credentials)
+        : await loginWithEmail(credentials);
+      setUser(session);
+    } catch (err) {
+      setAuthError(err.message ?? "Authentication failed.");
+    } finally {
+      setIsConnectingWallet(false);
+    }
   };
 
   const disconnectWallet = async () => {
     setIsConnectingWallet(true);
-    await disconnectWalletSession();
-    setWallet(null);
+    await logoutSession();
+    setUser(null);
+    setAuthError("");
     setIsConnectingWallet(false);
   };
 
+  const clearAuthError = () => setAuthError("");
+
   const value = useMemo(
     () => ({
-      wallet,
-      isConnected: Boolean(wallet),
+      // Kept identical to old WalletContext API so DaoContext/pages don't break
+      wallet: user ? { address: user.address, role: user.role, provider: "email" } : null,
+      isConnected: Boolean(user),
       isConnectingWallet,
-      userRole: wallet?.role ?? "guest",
-      canModerate: wallet?.role === "moderator",
-      connectedLabel: wallet ? `${shortAddress(wallet.address)} (${wallet.provider})` : "Connect Wallet",
+      userRole: user?.role ?? "guest",
+      canModerate: user?.role === "moderator",
+      connectedLabel: user ? user.name || user.email : "Log In",
       connectWallet,
-      disconnectWallet
+      disconnectWallet,
+      // Email-specific extras
+      userEmail: user?.email ?? "",
+      userName: user?.name ?? "",
+      authError,
+      clearAuthError,
     }),
-    [wallet, isConnectingWallet]
+    [user, isConnectingWallet, authError]
   );
 
-  return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// Keep old hook name so all imports stay intact
 export function useWallet() {
-  const context = useContext(WalletContext);
+  const context = useContext(AuthContext);
   if (!context) {
     throw new Error("useWallet must be used within WalletProvider");
   }

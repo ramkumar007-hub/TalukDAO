@@ -1,168 +1,209 @@
-import SectionTitle from "../components/SectionTitle";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useDao } from "../context/DaoContext";
 import { useWallet } from "../context/WalletContext";
 
+const STATUS_COLORS = {
+  Active: "bg-palette-light text-palette-dark",
+  Trending: "bg-palette-soft text-accent",
+  Completed: "bg-palette-soft/40 text-accent/70",
+  Declined: "bg-red-100 text-red-700",
+};
+
+function ProposalCard({ item, onVote, isMutating, canVote, wallet }) {
+  const netVotes = item.votes ?? 0;
+  const voted = !canVote(item.id, wallet?.address);
+
+  return (
+    <article className="post-card flex overflow-hidden">
+      {/* Vote column */}
+      <div className="vote-col">
+        <button
+          type="button"
+          className={`vote-btn ${voted ? "active-up" : ""}`}
+          onClick={() => onVote(item.id, 1, wallet?.address)}
+          disabled={isMutating || !canVote(item.id, wallet?.address)}
+          aria-label="Upvote"
+        >
+          ▲
+        </button>
+        <span className={`vote-score ${netVotes > 0 ? "text-ui-orange" : netVotes < 0 ? "text-ui-downvote" : ""}`}>
+          {netVotes > 999 ? `${(netVotes / 1000).toFixed(1)}k` : netVotes}
+        </span>
+        <button
+          type="button"
+          className="vote-btn"
+          onClick={() => onVote(item.id, -1, wallet?.address)}
+          disabled={isMutating || !canVote(item.id, wallet?.address)}
+          aria-label="Downvote"
+        >
+          ▼
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 px-3 py-2 min-w-0">
+        {/* Meta row */}
+        <div className="flex items-center gap-2 flex-wrap mb-1">
+          <span className="text-xs text-ui-text-muted">
+            <span className="font-semibold text-ui-orange">t/{item.taluk?.replace(" ", "") ?? "TalukDAO"}</span>
+            {" "}• Posted by u/0x{item.proposer?.slice(2, 8) ?? "anon"}
+          </span>
+          <span className={`flair ${STATUS_COLORS[item.status] ?? "bg-slate-100 text-slate-600"}`}>
+            {item.status}
+          </span>
+        </div>
+
+        {/* Title */}
+        <Link to={`/proposals/${item.id}`} className="block text-sm font-semibold text-ui-text hover:text-secondary leading-snug">
+          {item.title}
+        </Link>
+
+        {/* Taluk tag — score display removed; decay sorting is backend-owned */}
+        <span className="flair bg-palette-soft text-palette-dark">{item.taluk}</span>
+
+        {/* Action row */}
+        <div className="mt-2 flex items-center gap-1 flex-wrap">
+          <Link to={`/proposals/${item.id}`} className="btn-ghost">
+            💬 {item.comments.length} Comments
+          </Link>
+          <button type="button" className="btn-ghost">↗ Share</button>
+          <button type="button" className="btn-ghost">🔖 Save</button>
+          <button type="button" className="btn-ghost">• • • More</button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function ProposalsPage() {
   const [statusFilter, setStatusFilter] = useState("All");
-  const [sortBy, setSortBy] = useState("Top score");
+  const [sortBy, setSortBy] = useState("Most discussed"); // Default to Most discussed
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 2;
-  const { proposals, voteOnProposal, isLoadingProposals, isMutatingProposal, canVote, calculateDecayedScore } = useDao();
+  const pageSize = 5;
+  const { proposals, voteOnProposal, isLoadingProposals, isMutatingProposal, canVote } = useDao();
   const { wallet } = useWallet();
 
+  // Proposals arrive pre-sorted by time-decay from the backend (DaoContext).
+  // Frontend only applies optional secondary sort (Most discussed) and search/filter.
   const filteredProposals = useMemo(() => {
-    const byStatus = statusFilter === "All" ? proposals : proposals.filter((proposal) => proposal.status === statusFilter);
-    const byQuery = byStatus.filter((proposal) =>
-      proposal.title.toLowerCase().includes(query.trim().toLowerCase())
-    );
-    const enriched = byQuery.map((proposal) => ({
-      ...proposal,
-      timeDecay: calculateDecayedScore(proposal)
-    }));
-
-    const sorted = [...enriched];
+    const byStatus = statusFilter === "All" ? proposals : proposals.filter((p) => p.status === statusFilter);
+    const byQuery = byStatus.filter((p) => p.title.toLowerCase().includes(query.trim().toLowerCase()));
     if (sortBy === "Most discussed") {
-      sorted.sort((a, b) => b.comments.length - a.comments.length);
-    } else {
-      sorted.sort((a, b) => b.timeDecay - a.timeDecay);
+      return [...byQuery].sort((a, b) => b.comments.length - a.comments.length);
     }
-    return sorted;
-  }, [proposals, query, sortBy, statusFilter, calculateDecayedScore]);
+    return byQuery; // default: backend decay order preserved
+  }, [proposals, query, sortBy, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProposals.length / pageSize));
-  const displayedProposals = filteredProposals.slice((page - 1) * pageSize, page * pageSize);
+  const displayed = filteredProposals.slice((page - 1) * pageSize, page * pageSize);
 
   useEffect(() => {
-    if (page > totalPages) {
-      setPage(totalPages);
-    }
+    if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
   return (
-    <div className="space-y-6">
-      <SectionTitle title="Proposals" subtitle="Browse active, trending, and completed proposals." />
-      <div className="flex justify-end">
-        <Link to="/create-proposal" className="btn-primary !px-4 !py-2 text-sm">
-          Create a Proposal
-        </Link>
+    <div className="space-y-3">
+      {/* Page header */}
+      <div className="card p-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xl">📋</span>
+          <div>
+            <h1 className="text-base font-extrabold text-ui-text">Proposals</h1>
+            <p className="text-xs text-ui-text-muted">Browse active, trending & completed proposals</p>
+          </div>
+        </div>
+        <Link to="/create-proposal" className="btn-primary flex-shrink-0">+ Create</Link>
       </div>
-      <div className="card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <input
-          className="w-full rounded-xl border border-slate-300 px-4 py-2 sm:max-w-sm"
-          placeholder="Search proposals..."
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPage(1);
-          }}
-          aria-label="Search proposals"
-        />
-        <div className="flex flex-wrap gap-2">
-          {["All", "Active", "Trending", "Completed"].map((status) => (
+
+      {/* Sort/Filter bar */}
+      <div className="card p-3 flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+        {/* Search */}
+        <div className="relative flex-1 w-full">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ui-text-muted text-sm">🔍</span>
+          <input
+            className="ui-input pl-9"
+            placeholder="Search proposals..."
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+            aria-label="Search proposals"
+          />
+        </div>
+        {/* Only secondary sort is exposed to the user — decay order comes from backend */}
+        <div className="flex gap-1 flex-wrap">
+          {["All", "Active", "Trending", "Completed"].map((s) => (
             <button
+              key={s}
               type="button"
-              key={status}
-              onClick={() => {
-                setStatusFilter(status);
-                setPage(1);
-              }}
-              className={`rounded-full px-3 py-1 text-sm font-semibold ${
-                statusFilter === status
-                  ? "bg-primary text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
+              onClick={() => { setStatusFilter(s); setPage(1); }}
+              className={`pill-tab ${statusFilter === s ? "active" : ""}`}
             >
-              {status}
+              {s}
             </button>
           ))}
         </div>
-        <select
-          className="rounded-xl border border-slate-300 px-4 py-2"
-          value={sortBy}
-          onChange={(event) => setSortBy(event.target.value)}
-          aria-label="Sort proposals"
+      </div>
+
+      {/* Sort row — "Best" is the backend decay order; the only frontend toggle is Most discussed */}
+      <div className="flex items-center gap-1 px-1">
+        <span className="text-xs font-bold text-ui-text-muted uppercase tracking-wide mr-1">Sort:</span>
+        <button
+          type="button"
+          className={`btn-ghost ${sortBy !== "Most discussed" ? "text-primary bg-ui-base-2" : ""}`}
+          onClick={() => setSortBy("Best")}
         >
-          <option>Top score</option>
-          <option>Most discussed</option>
-        </select>
+          🔥 Best
+        </button>
+        <button
+          type="button"
+          className={`btn-ghost ${sortBy === "Most discussed" ? "text-primary bg-ui-base-2" : ""}`}
+          onClick={() => setSortBy("Most discussed")}
+        >
+          💬 Most discussed
+        </button>
       </div>
-      <div className="grid gap-4">
-        {isLoadingProposals ? (
-          <article className="card">
-            <p className="text-slate-600">Loading proposals from decentralized index...</p>
-          </article>
-        ) : null}
-        {displayedProposals.map((item) => (
-          <article key={item.id} className="card">
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="text-lg font-semibold">{item.title}</h3>
-              <span className="rounded-full bg-secondary/15 px-3 py-1 text-xs font-semibold text-green-700">
-                {item.status}
-              </span>
-            </div>
-            <p className="mt-3 text-sm text-slate-600">
-              Reddit-style discussion, upvote/downvote signals, and on-chain record links.
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <p className="text-sm font-medium text-primary">Time-decay score: {item.timeDecay}</p>
-              <p className="text-sm text-slate-600">{item.comments.length} comments</p>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn-secondary !px-3 !py-2 text-sm"
-                onClick={() => voteOnProposal(item.id, 1, wallet?.address)}
-                disabled={isMutatingProposal || !canVote(item.id, wallet?.address)}
-              >
-                Upvote
-              </button>
-              <button
-                type="button"
-                className="btn-secondary !px-3 !py-2 text-sm"
-                onClick={() => voteOnProposal(item.id, -1, wallet?.address)}
-                disabled={isMutatingProposal || !canVote(item.id, wallet?.address)}
-              >
-                Downvote
-              </button>
-              <Link to={`/proposals/${item.id}`} className="btn-primary !px-3 !py-2 text-sm">
-                Open Discussion
-              </Link>
-            </div>
-            <div className="mt-4 rounded-xl bg-slate-50 p-4">
-              <p className="text-sm font-semibold text-slate-800">Discussion highlights</p>
-              <p className="mt-2 text-sm text-slate-600">"{item.description}"</p>
-            </div>
-          </article>
+
+      {/* Feed */}
+      {isLoadingProposals && (
+        <div className="card p-4 text-sm text-ui-text-muted">Loading proposals from chain...</div>
+      )}
+
+      <div className="space-y-2">
+        {displayed.map((item) => (
+          <ProposalCard
+            key={item.id}
+            item={item}
+            onVote={voteOnProposal}
+            isMutating={isMutatingProposal}
+            canVote={canVote}
+            wallet={wallet}
+          />
         ))}
-        {!isLoadingProposals && displayedProposals.length === 0 ? (
-          <article className="card">
-            <p className="text-slate-600">No proposals match your filters.</p>
-          </article>
-        ) : null}
+        {!isLoadingProposals && displayed.length === 0 && (
+          <div className="card p-6 text-center text-ui-text-muted text-sm">No proposals match your filters.</div>
+        )}
       </div>
-      <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3">
-        <p className="text-sm text-slate-600">
-          Page {page} of {totalPages}
-        </p>
+
+      {/* Pagination */}
+      <div className="card flex items-center justify-between p-3">
+        <span className="text-xs text-ui-text-muted">Page {page} of {totalPages}</span>
         <div className="flex gap-2">
           <button
             type="button"
-            className="btn-secondary !px-3 !py-2 text-sm"
-            onClick={() => setPage((current) => Math.max(1, current - 1))}
+            className="btn-secondary text-xs py-1 px-3"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page === 1}
           >
-            Previous
+            ‹ Prev
           </button>
           <button
             type="button"
-            className="btn-secondary !px-3 !py-2 text-sm"
-            onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+            className="btn-secondary text-xs py-1 px-3"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page === totalPages}
           >
-            Next
+            Next ›
           </button>
         </div>
       </div>

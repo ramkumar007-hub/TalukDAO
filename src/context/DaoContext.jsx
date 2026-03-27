@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { initialProposals } from "../data/initialData";
 import { fetchIndexedDaoState } from "../services/indexerService";
 import { addCommentTx, castVoteTx, createProposalTx, updateStatusTx } from "../services/proposalContractService";
+import { loadSavedSession } from "../services/authService";
 
 const DaoContext = createContext(null);
 const DAO_STORAGE_KEY = "talukdao.state.v1";
@@ -15,14 +16,28 @@ export function calculateProposalAgeDays(proposal) {
   return Math.max(0, ageMs / (1000 * 60 * 60 * 24));
 }
 
-export function calculateDecayedScore(proposal) {
-  const age = calculateProposalAgeDays(proposal);
+// Internal to DaoContext — not exposed to the frontend
+function calculateDecayedScore(proposal) {
+  if (!proposal?.createdAt) return 0;
+  const ageDays = Math.max(0, (Date.now() - proposal.createdAt) / 86400000);
   const raw = Number(proposal?.votes ?? 0);
-  return Number((raw * Math.exp(-TIME_DECAY_LAMBDA * age)).toFixed(2));
+  return raw * Math.exp(-TIME_DECAY_LAMBDA * ageDays);
+}
+
+// Sort proposals by time-decay score descending — runs in the "backend" context layer
+function sortByDecay(list) {
+  return [...list].sort((a, b) => calculateDecayedScore(b) - calculateDecayedScore(a));
 }
 
 export function DaoProvider({ children }) {
-  const [proposals, setProposals] = useState(initialProposals);
+  const [proposals, setProposalsRaw] = useState(sortByDecay(initialProposals));
+
+  // Always sort by decay before storing
+  const setProposals = (updater) =>
+    setProposalsRaw((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      return sortByDecay(next);
+    });
   const [votesCast, setVotesCast] = useState(0);
   const [isLoadingProposals, setIsLoadingProposals] = useState(true);
   const [isMutatingProposal, setIsMutatingProposal] = useState(false);
@@ -44,13 +59,13 @@ export function DaoProvider({ children }) {
   const addProposal = async ({ title, community, description, durationDays }) => {
     setIsMutatingProposal(true);
     const tx = await createProposalTx({ title, community, description, durationDays });
-    const id = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const id = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString(36)}`;
     setProposals((prev) => [
       {
         id,
         title,
         status: "Active",
-        votes: Math.max(10, Math.round(220 - durationDays * 3)),
+        votes: 0,
         createdAt: Date.now(),
         taluk: community,
         description,
@@ -95,9 +110,11 @@ export function DaoProvider({ children }) {
   const addComment = async (proposalId, content) => {
     setIsMutatingProposal(true);
     const tx = await addCommentTx({ proposalId, content });
+    const session = loadSavedSession();
     const newComment = {
       id: `${proposalId}-${Date.now()}`,
-      author: "You",
+      author: session?.name || session?.email || "Anonymous",
+      createdAt: Date.now(),
       content,
       replies: []
     };
@@ -144,8 +161,7 @@ export function DaoProvider({ children }) {
       voteOnProposal,
       canVote,
       addComment,
-      updateProposalStatus,
-      calculateDecayedScore
+      updateProposalStatus
     }),
     [
       proposals,

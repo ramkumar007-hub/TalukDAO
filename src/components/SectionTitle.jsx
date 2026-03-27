@@ -1,8 +1,8 @@
 export default function SectionTitle({ title, subtitle }) {
   return (
-    <div className="mb-6">
-      <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{title}</h2>
-      {subtitle ? <p className="mt-2 max-w-3xl text-slate-600">{subtitle}</p> : null}
+    <div className="mb-4 pl-3 border-l-4 border-primary">
+      <h2 className="text-base font-extrabold text-ui-text">{title}</h2>
+      {subtitle && <p className="text-xs text-ui-text-muted mt-0.5">{subtitle}</p>}
     </div>
   );
 }

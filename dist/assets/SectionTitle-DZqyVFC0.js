@@ -1,0 +1,1 @@
+import{j as t}from"./index-D0vkKkHg.js";function x({title:s,subtitle:e}){return t.jsxs("div",{className:"mb-6",children:[t.jsx("h2",{className:"text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl",children:s}),e?t.jsx("p",{className:"mt-2 max-w-3xl text-slate-600",children:e}):null]})}export{x as S};

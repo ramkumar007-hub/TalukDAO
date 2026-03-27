@@ -1,0 +1,18 @@
+type Proposal @entity {
+  id: ID!
+  title: String!
+  taluk: String!
+  description: String!
+  createdAt: BigInt!
+  score: BigInt!
+  status: String!
+  author: Bytes!
+}
+
+type Vote @entity {
+  id: ID!
+  proposalId: String!
+  voter: Bytes!
+  delta: Int!
+  timestamp: BigInt!
+}
